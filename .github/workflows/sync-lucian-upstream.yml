@@ -1,0 +1,97 @@
+name: Sync Lucian UX/UI Prompt
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: lucian-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'howardwch1951/lucian-uxui-prompt' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Sync source and compare the live catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          notify() {
+            local title="$1" body="$2" existing
+            existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
+              --jq "any(.[]; .title == \"$title\")")
+            if ! printf '%s\n' "$existing" | grep -qx true; then
+              gh issue create --repo "$GITHUB_REPOSITORY" --assignee "${GITHUB_REPOSITORY_OWNER}" \
+                --title "$title" --body "$body"
+            fi
+          }
+
+          upstream=https://github.com/Seokwoooo/lucian-uxui-prompt
+          site=https://lucianlabs.dev/en/uxui-prompt/
+          git fetch --no-tags "$upstream.git" refs/heads/main
+          source=$(git rev-parse FETCH_HEAD)
+          short=${source:0:12}
+          base=$(git merge-base HEAD "$source")
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          if [ "$base" != "$source" ]; then
+            if ! git diff --quiet "$base" "$source" -- .github/workflows .github/actions; then
+              notify "Lucian 上游需要檢查（$short）" "上游變更了 GitHub Actions 設定，請檢查後再同步。 [上游提交]($upstream/commit/$source) · [執行紀錄]($run)"
+              exit 1
+            fi
+
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            if ! git merge --no-commit --no-ff "$source"; then
+              conflicts=$(git diff --name-only --diff-filter=U)
+              unexpected=$(printf '%s\n' "$conflicts" | sed '/^README\.md$/d; /^README\.ko\.md$/d')
+              if [ -z "$conflicts" ] || [ -n "$unexpected" ]; then
+                notify "Lucian 上游需要檢查（$short）" "自動合併遇到衝突。 [上游提交]($upstream/commit/$source) · [執行紀錄]($run)"
+                exit 1
+              fi
+            fi
+
+            # Keep the Traditional Chinese landing page and refresh upstream translations.
+            git restore --source=HEAD --staged --worktree -- README.md
+            if ! git diff --quiet "$base" "$source" -- README.md; then
+              git show "$source:README.md" | sed 's/](README\.md)/](README.en.md)/g' > README.en.md
+              git add -- README.en.md
+            fi
+            if ! git diff --quiet "$base" "$source" -- README.ko.md; then
+              git show "$source:README.ko.md" | sed 's/](README\.md)/](README.en.md)/g' > README.ko.md
+              git add -- README.ko.md
+            fi
+
+            git commit -m 'Sync Lucian UX/UI Prompt upstream'
+            git push origin HEAD:refs/heads/main
+          fi
+
+          # Recover the notification on the next run if a previous push succeeded first.
+          sync_commit=$(git log -1 --first-parent --merges --format=%H --grep='^Sync Lucian UX/UI Prompt upstream$')
+          if [ -n "$sync_commit" ]; then
+            read -r previous synced < <(git show -s --format=%P "$sync_commit")
+            synced_short=${synced:0:12}
+            change_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$sync_commit"
+            changed=$(git diff --name-only "$previous" "$sync_commit" -- src/elements | wc -l | tr -d ' ')
+            notify "Lucian 備份已更新（$synced_short）" "已同步上游版本。此次變動包含 $changed 個元件原始檔。 [備份提交]($change_url) · [上游提交]($upstream/commit/$synced)"
+          fi
+
+          curl --fail --silent --show-error --location --retry 3 \
+            "${site}api/v1/en/catalog.tsv" | tr -d '\r' > "$RUNNER_TEMP/lucian-live.tsv"
+          git show "$source:api/v1/en/catalog.tsv" | tr -d '\r' > "$RUNNER_TEMP/lucian-source.tsv"
+          if ! cmp -s "$RUNNER_TEMP/lucian-live.tsv" "$RUNNER_TEMP/lucian-source.tsv"; then
+            live_hash=$(sha256sum "$RUNNER_TEMP/lucian-live.tsv" | cut -c1-12)
+            notify "Lucian 網站目錄與上游不同（$live_hash）" "官方網站的元件目錄與上游 GitHub 版本有差異。下一次排程會再次檢查。 [官方網站]($site) · [執行紀錄]($run)"
+          fi
