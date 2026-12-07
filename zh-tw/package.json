@@ -1,0 +1,8 @@
+{
+  "name": "lucian-uxui-zh-tw",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "subset-font": "^2.10.0"
+  }
+}

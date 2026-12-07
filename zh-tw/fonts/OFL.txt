@@ -1,0 +1,9 @@
+Noto Sans TC (NotoSansTC-VF.ttf)
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+Full license text: https://openfontlicense.org/open-font-license-official-text/
+Source: https://fonts.google.com/noto/specimen/Noto+Sans+TC
+
+本資料夾的字型由 zh-tw/build-zh.mjs 取子集後內嵌到 prompt-uxui-lab/index.html，
+讓沒有安裝 Noto Sans TC 的電腦也能顯示相同字型。
