@@ -4,6 +4,8 @@
 
 本儲存庫用來備份 [Lucian Labs UX/UI Prompt](https://lucianlabs.dev/en/uxui-prompt/) 網站的 UI 元件，方便日後查閱與離線使用。內容包含按鈕、表單、導覽、圖表、頁面區塊、動畫與互動範例。
 
+**線上閱讀：<https://howardwch1951.github.io/lucian-uxui-prompt/>**（繁中圖庫，main 更新後自動重新部署）
+
 ## 備份內容
 
 - [`src/elements/`](src/elements/) 存放各元件的 HTML、CSS 和 JavaScript 原始碼。
